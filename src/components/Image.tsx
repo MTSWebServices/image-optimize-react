@@ -1,282 +1,257 @@
-// For Next.js 13 and react 18. Switch component for support server components later.
 "use client";
 
-import React, { Component, type JSX } from "react";
-import { getFormatFeatures } from "../helpers/get-format-features.js";
+import { type FormatType, getFormatFeatures } from "../helpers/get-format-features.js";
+import { type ImageOptimizerConfig, OptimizerContext } from "./ImageOptimizerProvider.js";
+import { type Measurement, measureWidth, observeSize } from "../helpers/observe-size.js";
+import { createImageSource, skipOptimization } from "../helpers/build-image-url.js";
+import { defaultControlPoints, getOptimalSize, normalizeControlPoints } from "../helpers/get-optimal-size.js";
+import React from "react";
 
-export interface IImageOptions extends React.DetailedHTMLProps<React.ImgHTMLAttributes<HTMLImageElement>, HTMLImageElement> {
+export interface IImageOptions extends React.ImgHTMLAttributes<HTMLImageElement>, ImageOptimizerConfig {
     src: string;
     alt: string;
     offset?: number;
-    quality?: number;
+    mode?: "container" | "responsive";
+    rootMargin?: string;
     setRef?: (elem: HTMLImageElement | null) => void;
 }
 
-export class Image<P extends IImageOptions> extends Component<P> {
-
-    public static isShowDiagnostic = false;
-
-    public static controlPoints: number[] = [160, 320, 640, 1280, 1920];
-
-    /**
-     * Image optimizer will take source url for show image.
-     *
-     * This is required when working on localhost.
-     * Because a remote microservice cannot make requests to your localhost.
-     *
-     * Example:
-     * Image.isUseSourceUrl = process.env.NODE_ENV !== "production";
-     */
-    public static isUseSourceUrl = false;
-
-    /**
-     * Image optimizer will change origin to other domain.
-     *
-     * This is necessary when you developing locally, this will take pictures from the DEV server by CORS.
-     *
-     * Also, this parameter must be specified if the component works in the microfront.
-     * Then you need to specify the address to the server with pictures.
-     *
-     * Example:
-     * Image.imgOrigin = https://tb.mts.ru
-     *
-     */
-    public static imgOrigin?: string = void 0;
-
-    private static isAvif: boolean | null = null;
-
-    private static isWebP: boolean | null = null;
-
-    public resultUrl = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
-
-    public resizeCheckTimeout = 0;
-
-    public thisComponent: HTMLImageElement | null = null;
-
-    protected sourceUrl = "";
-
-    protected readonly extensionsRegexp: RegExp = /\.\w+$/u;
-
-    protected readonly windowResizeHandler: EventListenerOrEventListenerObject;
-
-    protected lastOptimalSize = 0;
-
-    /**
-     * Serves to prevent recursion when resizing images to determine the optimal size.
-     * This recursion can be caught with poor layout that does not take into account the scaling of images.
-     */
-    protected checks = 0;
-
-    public constructor (props: P) {
-        super(props);
-
-        this.windowResizeHandler = (): void => this.onWindowResize();
-    }
-
-    public componentDidMount (): void {
-        this.shouldComponentUpdate(this.props);
-        window.addEventListener("resize", this.windowResizeHandler);
-    }
-
-    public shouldComponentUpdate (props: P): boolean {
-        if (this.sourceUrl !== props.src) {
-            this.sourceUrl = props.src;
-            this.checks = 0;
-
-            // Raf for correct image position after redraw outer components
-            requestAnimationFrame(() => void this.checkImage());
-        }
-        return true;
-    }
-
-    public componentWillUnmount (): void {
-        window.removeEventListener("resize", this.windowResizeHandler);
-    }
-
-    public render (): JSX.Element {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { offset, quality, setRef, src, alt, ...props } = this.props;
-
-        return (
-            <img
-                {...props}
-                alt={alt}
-                onLoad={(): void => {
-                    requestAnimationFrame(() => void this.checkImage());
-                }}
-                ref={(elem: HTMLImageElement | null): void => {
-                    this.thisComponent = elem;
-                    this.props.setRef?.(elem);
-                }}
-                src={this.resultUrl}
-            />
-        );
-    }
-
-    protected async checkImage (isResize = false): Promise<void> {
-        if (this.checks > 1) {
-            return;
-        }
-        this.checks += 1;
-
-        if (Image.isUseSourceUrl && this.thisComponent) {
-            this.thisComponent.src = this.sourceUrl;
-            return;
-        }
-
-        if (Image.isAvif === null || Image.isWebP === null) {
-            await this.initImageFormats();
-        }
-
-        this.processImage(isResize);
-    }
-
-    protected processImage (isResize: boolean): void {
-        const containerSize = this.getContainerSize();
-        const optimalSize = this.getOptimalSize(containerSize);
-        this.showWarningOnResize(isResize, optimalSize);
-        const url = this.makeResultUrl(optimalSize);
-        this.applyResultUrl(url);
-        this.showResultInLog(containerSize, optimalSize);
-    }
-
-    protected onWindowResize (): void {
-        if (this.resizeCheckTimeout) {
-            clearTimeout(this.resizeCheckTimeout);
-        }
-
-        this.resizeCheckTimeout = window.setTimeout(() => {
-            this.checks = 0;
-            void this.checkImage(true);
-        }, 500);
-    }
-
-    protected getContainerSize (): number {
-        let containerSize = 0;
-
-        let element: HTMLElement | null = this.thisComponent;
-
-        while (containerSize < 2 && element) {
-            containerSize = element.getBoundingClientRect().width ||
-                Number.parseFloat(getComputedStyle(element).width) || 0;
-            element = element.parentElement;
-        }
-
-        return containerSize * window.devicePixelRatio;
-    }
-
-    protected getOptimalSize (containerSize: number): number {
-        let index = Image.controlPoints
-            .findIndex((width) => containerSize <= width);
-
-        // If bigger then maximum size or NaN
-        if (index < 0) {
-            index = Image.controlPoints.length - 1;
-        }
-
-        // Make manual more or less size
-        index += this.props.offset ?? 0;
-
-        // If offset make out of boundary
-        if (index < 0) {
-            index = 0;
-        } else if (index >= Image.controlPoints.length) {
-            index = Image.controlPoints.length - 1;
-        }
-
-        return Image.controlPoints[index];
-    }
-
-    protected makeResultUrl (optimalSize: number): URL {
-        const sourceUrl = new URL(
-            this.sourceUrl,
-            Image.imgOrigin ?? location.origin
-        );
-
-        const url = new URL("/optimizer/optimize", location.origin);
-        url.searchParams.set("src", sourceUrl.toString());
-        url.searchParams.set("size", String(optimalSize));
-
-        if (typeof this.props.quality === "number") {
-            url.searchParams.set("quality", String(this.props.quality));
-        }
-
-        const format = this.extractImageFormat(sourceUrl.pathname);
-        url.searchParams.set("format", format);
-
-        return url;
-    }
-
-    protected extractImageFormat (path: string): string {
-        // eslint-disable-next-line no-useless-assignment
-        let format = "";
-
-        const match = this.extensionsRegexp.exec(path);
-
-        if (Image.isAvif === true) {
-            format = "avif";
-        } else if (Image.isWebP === true) {
-            format = "webp";
-        } else {
-            format = String(match?.[0])
-                .replace(".", "")
-                .replace("jpg", "jpeg");
-        }
-
-        return format;
-    }
-
-    protected applyResultUrl (url: URL): void {
-        const resultUrl = url.toString();
-        if (this.resultUrl !== resultUrl && this.thisComponent) {
-            this.resultUrl = resultUrl;
-            this.thisComponent.src = this.resultUrl;
-        }
-    }
-
-    /**
-     * This function should motivate the developer to make a layout that does not cause resizing.
-     *
-     * @param {boolean} isResize
-     * @param {number} optimalSize
-     */
-    protected showWarningOnResize (isResize: boolean, optimalSize: number): void {
-        if (
-            !isResize &&
-            this.lastOptimalSize >= 0 &&
-            this.lastOptimalSize !== optimalSize
-        ) {
-            // eslint-disable-next-line no-console
-            console.warn(
-                "New image size",
-                this.lastOptimalSize,
-                optimalSize,
-                this.sourceUrl
-            );
-        }
-        this.lastOptimalSize = optimalSize;
-    }
-
-    protected showResultInLog (containerSize: number, optimalSize: number): void {
-        if (process.env.NODE_ENV !== "production" && Image.isShowDiagnostic) {
-            // eslint-disable-next-line no-console
-            console.log([
-                "🏄 Image optimization:",
-                `Container size ${String(containerSize)}px,`,
-                `optimal size ${String(optimalSize)},`,
-                `image ${this.sourceUrl}`
-            ].join(" "));
-        }
-    }
-
-    // eslint-disable-next-line @typescript-eslint/class-methods-use-this
-    protected async initImageFormats (): Promise<void> {
-        const format = await getFormatFeatures();
-
-        if (Image.isAvif === null || Image.isWebP === null) {
-            Image.isAvif = format === "avif";
-            Image.isWebP = format === "webp";
-        }
-    }
-
+interface Request {
+    src?: string;
+    srcSet?: string;
+    fallback?: string;
 }
+
+// Without a source, browsers can report the width of the alt text instead of the CSS image box.
+const placeholder = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+const useVisibility = (image: HTMLImageElement | null, lazy: boolean, rootMargin = "300px"): boolean => {
+    const [visible, setVisible] = React.useState(false);
+    const wait = lazy && !visible && typeof IntersectionObserver !== "undefined";
+    React.useEffect(() => {
+        if (!image || !wait) {
+            return void 0;
+        }
+        let observer: IntersectionObserver;
+        try {
+            observer = new IntersectionObserver((entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) {
+                    setVisible(true);
+                }
+            }, { rootMargin });
+            observer.observe(image);
+        } catch {
+            // Invalid root margins must not prevent the image from loading.
+            const frame = requestAnimationFrame(() => {
+                setVisible(true);
+            });
+            return (): void => cancelAnimationFrame(frame);
+        }
+        return (): void => observer.disconnect();
+    }, [image, wait, rootMargin]);
+    return !wait;
+};
+
+const useFormat = (detect: boolean): FormatType | undefined => {
+    const [detected, setDetected] = React.useState<FormatType>();
+    React.useEffect(() => {
+        if (!detect || detected !== void 0) {
+            return void 0;
+        }
+        let active = true;
+        void getFormatFeatures().then((format) => {
+            if (active) {
+                setDetected(format);
+            }
+        });
+        return (): void => {
+            active = false;
+        };
+    }, [detect, detected]);
+    return detected;
+};
+
+const useImageWidth = (
+    image: HTMLImageElement | null,
+    { src, resizeStrategy: strategy }: IImageOptions,
+    diagnostic: boolean
+): number | undefined => {
+    const [measured, setMeasured] = React.useState<{ src: string; width: number }>();
+    React.useEffect(() => {
+        if (!image) {
+            return void 0;
+        }
+        let previous: Measurement | undefined;
+        let frame: number | undefined;
+        const measure = (): void => {
+            frame = void 0;
+            const next = measureWidth(image, previous?.fromParent ?? false);
+            if (next.width <= 0 || (previous && (previous.width === next.width || strategy === "once" ||
+                (strategy === "grow-only" && next.width < previous.width)))) {
+                return;
+            }
+            previous = next;
+            if (diagnostic) {
+                // eslint-disable-next-line no-console
+                console.log("Image optimization: measured width", next.width);
+            }
+            setMeasured({ src, width: next.width });
+        };
+        const schedule = (): void => {
+            frame ??= requestAnimationFrame(measure);
+        };
+        const stop = observeSize(image, schedule);
+        schedule();
+        return (): void => {
+            stop();
+            if (frame !== void 0) {
+                cancelAnimationFrame(frame);
+            }
+        };
+    }, [image, src, strategy, diagnostic]);
+    return measured?.src === src ? measured.width : void 0;
+};
+
+interface RequestOptions extends ImageOptimizerConfig {
+    src: string;
+    pixels: number;
+    responsive: boolean;
+    offset?: number;
+}
+
+const getRequest = (options: RequestOptions): Request => {
+    const { src, origin, format, pixels, responsive, offset, fallback = true, controlPoints = defaultControlPoints } = options;
+    if (format === "auto" || (origin === void 0 && !(/^https?:\/\//iu).test(src)) || (!responsive && !(pixels > 0))) {
+        return {};
+    }
+    const { original, url } = createImageSource({ ...options, format });
+    if (!url) {
+        return { src: original };
+    }
+    const points = normalizeControlPoints(controlPoints);
+    return {
+        src: url(getOptimalSize(pixels, points, offset)),
+        srcSet: responsive ? points.map((point) => `${url(point)} ${String(point)}w`).join(", ") : void 0,
+        fallback: fallback ? original : void 0
+    };
+};
+
+interface ImageDefaults {
+    isShowDiagnostic: boolean;
+    imgOrigin?: string;
+    controlPoints: number[];
+    isUseSourceUrl: boolean;
+}
+
+const resolveOptions = (props: IImageOptions, config: ImageOptimizerConfig, defaults: ImageDefaults): {
+    attributes: React.ImgHTMLAttributes<HTMLImageElement>;
+    options: IImageOptions;
+} => {
+    const {
+        src,
+        srcSet,
+        setRef,
+        mode,
+        rootMargin,
+        offset,
+        origin = config.origin ?? defaults.imgOrigin,
+        endpoint = config.endpoint,
+        quality = config.quality,
+        controlPoints = config.controlPoints ?? defaults.controlPoints,
+        format = config.format ?? "auto",
+        resizeStrategy = config.resizeStrategy,
+        fallback = config.fallback ?? true,
+        unoptimized = config.unoptimized ?? defaults.isUseSourceUrl,
+        ...attributes
+    } = props;
+    return {
+        attributes,
+        options: {
+            src,
+            srcSet,
+            setRef,
+            mode,
+            rootMargin,
+            offset,
+            origin,
+            endpoint,
+            quality,
+            controlPoints,
+            format,
+            resizeStrategy,
+            fallback,
+            unoptimized,
+            ...attributes
+        }
+    };
+};
+
+const useRequest = (image: HTMLImageElement | null, options: IImageOptions, diagnostic: boolean): Request => {
+    const { src, srcSet, mode, format, rootMargin, unoptimized, sizes, loading, origin } = options;
+    const direct = unoptimized === true || Boolean(srcSet) || skipOptimization(src);
+    const responsive = mode === "responsive" || (mode === void 0 && Boolean(sizes));
+    const visible = useVisibility(image, !direct && loading === "lazy", rootMargin);
+    const detected = useFormat(!direct && visible && format === "auto");
+    const width = useImageWidth(!direct && !responsive && visible ? image : null, options, diagnostic);
+    if (direct) {
+        return { src, srcSet };
+    }
+    return getRequest({
+        ...options,
+        origin: origin ?? image?.baseURI,
+        responsive,
+        pixels: responsive ? Number(options.width) : width ?? Number(options.width),
+        format: format === "auto" && detected !== void 0 ? detected ?? "original" : format
+    });
+};
+
+const useImageRef = (ref: React.ForwardedRef<HTMLImageElement>, setRef: IImageOptions["setRef"]):
+    [HTMLImageElement | null, React.RefCallback<HTMLImageElement>] => {
+    const [image, setImage] = React.useState<HTMLImageElement | null>(null);
+    const elementRef = React.useRef<HTMLImageElement | null>(null);
+    React.useImperativeHandle<HTMLImageElement | null, HTMLImageElement | null>(ref, () => elementRef.current, []);
+    const attach = React.useCallback((node: HTMLImageElement | null): void => {
+        elementRef.current = node;
+        setRef?.(node);
+        setImage(node);
+    }, [setRef]);
+    return [image, attach];
+};
+
+const defaults: ImageDefaults = {
+    isShowDiagnostic: false,
+    controlPoints: [...defaultControlPoints],
+    isUseSourceUrl: false
+};
+
+// eslint-disable-next-line @eslint-react/no-forward-ref, @eslint-react/no-missing-component-display-name -- React 17/18; name set below.
+export const Image = Object.assign(React.forwardRef<HTMLImageElement, IImageOptions>((props, ref): React.ReactElement => {
+    // eslint-disable-next-line @eslint-react/no-use-context -- React 17 and 18 do not expose use().
+    const config = React.useContext(OptimizerContext);
+    const { attributes, options } = resolveOptions(props, config, Image);
+    const [image, attach] = useImageRef(ref, props.setRef);
+    const request = useRequest(image, options, Image.isShowDiagnostic);
+    const [failure, setFailure] = React.useState<string>();
+    if (failure !== void 0 && failure !== request.fallback) {
+        setFailure(void 0);
+    }
+
+    return (
+        <img
+            {...attributes}
+            alt={attributes.alt}
+            onError={(event): void => {
+                if (request.fallback !== void 0 && failure === void 0) {
+                    setFailure(request.fallback);
+                } else if (request.src !== void 0) {
+                    attributes.onError?.(event);
+                }
+            }}
+            onLoad={request.src === void 0 ? void 0 : attributes.onLoad}
+            ref={attach}
+            src={failure ?? request.src ?? placeholder}
+            srcSet={failure === void 0 ? request.srcSet : void 0}
+        />
+    );
+}), defaults);
+Image.displayName = "Image";

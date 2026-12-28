@@ -5,34 +5,19 @@ import { checkWebpFeature } from "./check-webp-feature.js";
 
 export type FormatType = "avif" | "webp" | null;
 
-const promisesPool: ((value: FormatType) => void)[] = [];
+let detection: Promise<FormatType> | undefined;
 
-const resolvePromises = (format: FormatType): void => {
-    promisesPool.forEach((resolve) => resolve(format));
-};
-
-const checkFormats = async (): Promise<void> => {
-    const isAvif = await checkAvifFeature();
-    if (isAvif) {
-        resolvePromises("avif");
-        return;
+const checkFormats = async (): Promise<FormatType> => {
+    if (await checkAvifFeature()) {
+        return "avif";
     }
-
-    const isWebp = await checkWebpFeature();
-    if (isWebp) {
-        resolvePromises("webp");
-        return;
-    }
-
-    resolvePromises(null);
+    return await checkWebpFeature() ? "webp" : null;
 };
 
 export const getFormatFeatures = async (): Promise<FormatType> => {
-    if (promisesPool.length === 0) {
-        void checkFormats();
+    if (typeof Image === "undefined") {
+        return null;
     }
-
-    return new Promise((resolve) => {
-        promisesPool.push(resolve);
-    });
+    detection ??= checkFormats().catch(() => null);
+    return detection;
 };

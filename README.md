@@ -15,14 +15,15 @@ This library provides a drop-in replacement for the standard `<img>` element tha
 - **Responsive resizing** — automatically selects optimal image dimensions based on container size and device pixel ratio
 - **Modern format support** — converts images to WebP or AVIF when supported by the browser
 - **Quality control** — configurable compression quality for fine-tuned optimization
-- **Lazy evaluation** — determines optimal size after component mount for accurate container measurement
-- **Resize handling** — recalculates optimal image size on window resize with debouncing
+- **Adaptive sizing**: a shared `ResizeObserver` tracks layout changes, with a window resize fallback
+- **Native responsive images**: generate `srcSet` from control points or supply your own
+- **Lazy loading**: `loading="lazy"` defers client measurements and format detection until near the viewport
 - **Next.js compatible** — includes "use client" directive for React Server Components support
 - **Zero configuration** — works out of the box with sensible defaults
 
 ## Prerequisites
 
-The [Image Optimizer](https://github.com/MobileTeleSystems/image-optimize) microservice must be deployed and accessible at the `/optimizer` path on your server.
+The [Image Optimizer](https://github.com/MobileTeleSystems/image-optimize) microservice must be accessible at `/optimizer/optimize` or a custom `endpoint`. Configure the server's allowed sources and sizes to match your application.
 
 ## Installation
 
@@ -32,7 +33,9 @@ npm install @mts-pjsc/image-optimize
 
 ## Requirements
 
-- React 16.0.0 or higher
+- React 17.0.0 or higher.
+
+`Image` is now a function component. A React `ref` points to the underlying `HTMLImageElement`, not a class instance. Use `ref.current.currentSrc` to read the selected URL. The `setRef` callback and static configuration properties remain available.
 
 ## Basic Usage
 
@@ -62,8 +65,48 @@ The `Image` component accepts all standard `<img>` attributes plus the following
 | `src` | `string` | — | Required. Image source URL |
 | `alt` | `string` | — | Required. Alternative text for accessibility |
 | `offset` | `number` | `0` | Adjust the selected size breakpoint (-1 for smaller, +1 for larger) |
-| `quality` | `number` | — | Compression quality (0-100). Uses server default if not specified |
+| `quality` | `number` | — | Rounded and clamped to 1-100. Non-finite values use the server default |
 | `setRef` | `(elem: HTMLImageElement \| null) => void` | — | Callback to receive the underlying img element reference |
+| `format` | `string` | `auto` | `auto` detects AVIF, then WebP, then uses `original`. Explicit choices: `avif`, `webp`, `jpeg`, `png`, `original` |
+| `origin` | `string` | `document.baseURI` | Absolute base URL for resolving relative source paths |
+| `endpoint` | `string` | `/optimizer/optimize` | Absolute URL or root-relative path to the optimizer |
+| `controlPoints` | `readonly number[]` | `[160, 320, 640, 1280, 1920]` | Positive integer widths. Invalid entries and duplicates are ignored |
+| `mode` | `string` | `container` | `responsive` generates width candidates for the browser. Providing `sizes` implies `responsive` unless explicitly overridden |
+| `resizeStrategy` | `string` | `adaptive` | In container mode: `adaptive`, `grow-only` or `once` per source |
+| `rootMargin` | `string` | `300px` | IntersectionObserver margin for lazy measurement |
+| `unoptimized` | `boolean` | `false` | Render the supplied URL directly |
+| `fallback` | `boolean` | `true` | Retry the original URL once if an optimized request fails. Set to `false` if clients must not request the original directly |
+
+`onLoad` receives the actual image load event. With fallback enabled, `onError` fires only if the original also fails. A caller-supplied `srcSet` takes precedence and is passed through with `src` unchanged. The component also passes through data URLs, blob URLs, GIFs and SVGs. `original` resizes supported formats without converting them; it bypasses the optimizer if the filename does not identify a supported format.
+
+### Responsive Images and SSR
+
+```tsx
+<Image
+    src="/hero.jpg"
+    origin="https://cdn.example.com"
+    format="webp"
+    width={1280}
+    height={720}
+    sizes="(max-width: 768px) 100vw, 50vw"
+    fetchPriority="high"
+    alt="Mountain view"
+/>
+```
+
+For optimized HTML before hydration, use an absolute source or explicit `origin`, an explicit `format` (including `original`), and either a positive `width` or responsive mode. `auto` waits for client-side format detection. In responsive mode the browser selects a candidate; `width` and `offset` only affect the fallback `src`, not the width descriptors. In container mode give the image a stable layout, e.g. `style={{ width: "100%", height: "auto" }}`.
+
+### Scoped Configuration
+
+```tsx
+import { Image, ImageOptimizerProvider } from "@mts-pjsc/image-optimize";
+
+<ImageOptimizerProvider config={{ origin: "https://cdn.example.com", quality: 80, fallback: false }}>
+    <Image src="/item.jpg" alt="Product" loading="lazy" resizeStrategy="grow-only" />
+</ImageOptimizerProvider>
+```
+
+Props override the nearest provider, which overrides static defaults. Prefer a provider for SSR or multiple applications sharing the same page.
 
 ### Static Configuration
 
@@ -110,13 +153,22 @@ Image.isShowDiagnostic = true;
 
 ### With Ref Callback
 
+Use a regular React ref or the `setRef` callback:
+
+```tsx
+function Preview() {
+    const ref = React.useRef<HTMLImageElement>(null);
+    return <Image ref={ref} src="/images/chart.png" alt="Chart" />;
+}
+```
+
 ```tsx
 <Image
     src="/images/chart.png"
     alt="Chart"
     setRef={(elem) => {
         if (elem) {
-            elem.decode().then(() => console.log("Image decoded"));
+                console.log("Image element mounted", elem);
         }
     }}
 />
@@ -136,14 +188,29 @@ if (process.env.NODE_ENV !== "production") {
 
 ## How It Works
 
-1. The component mounts and measures the container width
-2. Based on container size and device pixel ratio, it selects an optimal size from the control points
-3. Browser capabilities are detected (AVIF > WebP > original format)
-4. A request URL is constructed: `/optimizer/optimize?src=...&size=...&format=...`
-5. The optimized image is loaded and displayed
-6. On window resize, the process repeats with debouncing to prevent excessive requests
+1. In container mode, measure the rendered width and multiply by the device pixel ratio.
+2. Select the next control point and apply the integer part of `offset` within bounds.
+3. Share one browser format check across instances when using `auto`.
+4. Build the optimizer URL and let React update the image attributes.
+5. Coalesce layout changes in a single animation frame per image. `grow-only` ignores smaller measurements and `once` keeps the first nonzero measurement.
 
 ## Helper Functions
+
+Build an optimizer URL for a background image or preload without mounting React:
+
+```ts
+import { getOptimizedImageUrl } from "@mts-pjsc/image-optimize";
+
+const url = getOptimizedImageUrl({
+    src: "/background.jpg",
+    origin: "https://cdn.example.com",
+    width: 1280,
+    quality: 85,
+    format: "webp"
+});
+```
+
+The synchronous helper uses the exact requested integer width and defaults to `original`. Outside the browser, pass `origin` for relative sources. If no valid request can be built, the helper returns the original URL.
 
 The library also exports utility functions for format detection:
 
