@@ -1,12 +1,8 @@
-/* eslint-disable react/jsx-no-bind */
-/* eslint-disable react/destructuring-assignment */
-/* eslint-disable react/sort-comp */
-
 // For Next.js 13 and react 18. Switch component for support server components later.
 "use client";
 
-import React, {Component, JSX} from "react";
-import {getFormatFeatures} from "../helpers/get-format-features.js";
+import React, { Component, type JSX } from "react";
+import { getFormatFeatures } from "../helpers/get-format-features.js";
 
 export interface IImageOptions extends React.DetailedHTMLProps<React.ImgHTMLAttributes<HTMLImageElement>, HTMLImageElement> {
     src: string;
@@ -88,7 +84,7 @@ export class Image<P extends IImageOptions> extends Component<P> {
             this.checks = 0;
 
             // Raf for correct image position after redraw outer components
-            requestAnimationFrame(() => this.checkImage());
+            requestAnimationFrame(() => void this.checkImage());
         }
         return true;
     }
@@ -99,14 +95,15 @@ export class Image<P extends IImageOptions> extends Component<P> {
 
     public render (): JSX.Element {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const {offset, quality, setRef, src, alt, ...props} = this.props;
+        const { offset, quality, setRef, src, alt, ...props } = this.props;
 
         return (
             <img
-                // eslint-disable-next-line react/jsx-props-no-spreading
                 {...props}
                 alt={alt}
-                onLoad={(): number => requestAnimationFrame(() => this.checkImage())}
+                onLoad={(): void => {
+                    requestAnimationFrame(() => void this.checkImage());
+                }}
                 ref={(elem: HTMLImageElement | null): void => {
                     this.thisComponent = elem;
                     this.props.setRef?.(elem);
@@ -150,7 +147,7 @@ export class Image<P extends IImageOptions> extends Component<P> {
 
         this.resizeCheckTimeout = window.setTimeout(() => {
             this.checks = 0;
-            this.checkImage(true);
+            void this.checkImage(true);
         }, 500);
     }
 
@@ -169,8 +166,8 @@ export class Image<P extends IImageOptions> extends Component<P> {
     }
 
     protected getOptimalSize (containerSize: number): number {
-        let index: number = Image.controlPoints
-            .findIndex((width: number) => containerSize <= width);
+        let index = Image.controlPoints
+            .findIndex((width) => containerSize <= width);
 
         // If bigger then maximum size or NaN
         if (index < 0) {
@@ -214,7 +211,7 @@ export class Image<P extends IImageOptions> extends Component<P> {
         // eslint-disable-next-line no-useless-assignment
         let format = "";
 
-        const match: RegExpExecArray | null = this.extensionsRegexp.exec(path);
+        const match = this.extensionsRegexp.exec(path);
 
         if (Image.isAvif === true) {
             format = "avif";
@@ -265,14 +262,14 @@ export class Image<P extends IImageOptions> extends Component<P> {
             // eslint-disable-next-line no-console
             console.log([
                 "🏄 Image optimization:",
-                `Container size ${containerSize}px,`,
-                `optimal size ${optimalSize},`,
+                `Container size ${String(containerSize)}px,`,
+                `optimal size ${String(optimalSize)},`,
                 `image ${this.sourceUrl}`
             ].join(" "));
         }
     }
 
-    // eslint-disable-next-line class-methods-use-this
+    // eslint-disable-next-line @typescript-eslint/class-methods-use-this
     protected async initImageFormats (): Promise<void> {
         const format = await getFormatFeatures();
 

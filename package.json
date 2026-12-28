@@ -40,14 +40,14 @@
     "react": ">=16.0.0"
   },
   "devDependencies": {
-    "@commitlint/cli": "^20.1.0",
-    "@commitlint/config-conventional": "^20.0.0",
-    "@labeg/code-style": "^6.10.3",
-    "@types/node": "^25.0.8",
-    "@types/react": "^19.2.6",
-    "@favware/cliff-jumper": "^6.0.0",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@favware/cliff-jumper": "^6.1.0",
+    "@labeg/code-style": "^7.4.2",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "husky": "^9.1.7",
-    "lint-staged": "^16.2.7",
-    "typescript": "^5.9.3"
+    "lint-staged": "^17.7.1",
+    "typescript": "6.0.3"
   }
 }

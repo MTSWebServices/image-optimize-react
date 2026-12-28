@@ -1,9 +1,9 @@
 
-import {checkAvifFeature} from "./check-avif-feature.js";
-import {checkWebpFeature} from "./check-webp-feature.js";
+import { checkAvifFeature } from "./check-avif-feature.js";
+import { checkWebpFeature } from "./check-webp-feature.js";
 
 
-type FormatType = "avif" | "webp" | null;
+export type FormatType = "avif" | "webp" | null;
 
 const promisesPool: ((value: FormatType) => void)[] = [];
 
@@ -27,9 +27,9 @@ const checkFormats = async (): Promise<void> => {
     resolvePromises(null);
 };
 
-export const getFormatFeatures = (): Promise<FormatType> => {
+export const getFormatFeatures = async (): Promise<FormatType> => {
     if (promisesPool.length === 0) {
-        checkFormats();
+        void checkFormats();
     }
 
     return new Promise((resolve) => {

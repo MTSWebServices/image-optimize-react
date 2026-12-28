@@ -8,6 +8,8 @@
     "skipLibCheck": true,
     "declaration": true,
     "jsx": "react",
+    "types": ["node"],
+    "rootDir": "./src",
     "outDir": "./dist/",
   },
   "include": [
