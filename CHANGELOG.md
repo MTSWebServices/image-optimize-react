@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.2] - 2026-12-30
+
+### 🧪 Testing
+
+- Enforce coverage and check browser behavior and public types
+
+### ⚙️ Miscellaneous Tasks
+
+- Group Dependabot updates and require passing checks before merging
+
 ## [2.0.1] - 2026-12-30
 
 ### ⚙️ Miscellaneous Tasks
