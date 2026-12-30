@@ -7,23 +7,17 @@ updates:
       interval: "weekly"
       day: "thursday"
       time: "09:00"
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 5
     groups:
-      all-minor-patch:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
       eslint-plugins:
-        patterns:
-          - "eslint*"
-          - "@typescript-eslint/*"
-          - "@stylistic/*"
+        patterns: ["@labeg/code-style", "eslint*", "@typescript-eslint/*", "@stylistic/*"]
+        update-types: ["minor", "patch"]
       development-dependencies:
         dependency-type: "development"
-        exclude-patterns:
-          - "eslint*"
+        update-types: ["minor", "patch"]
+      production-dependencies:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: "chore"
       prefix-development: "chore"
@@ -40,6 +34,10 @@ updates:
       interval: "weekly"
       day: "thursday"
       time: "09:00"
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: "ci"
       include: "scope"
