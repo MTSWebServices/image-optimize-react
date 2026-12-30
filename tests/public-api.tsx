@@ -12,6 +12,8 @@ import {
     type ImageUrlOptions
 } from "@mts-pjsc/image-optimize";
 
+declare function expectType<T>(value: T): void;
+
 const config: ImageOptimizerConfig = {
     origin: "https://cdn.example.com",
     controlPoints: [320, 640] as const,
@@ -29,7 +31,7 @@ const props: IImageOptions = {
 };
 const ref = createRef<HTMLImageElement>();
 const provider: ImageOptimizerProviderProps = { config, children: <Image {...props} ref={ref} /> };
-const tree: ReactElement = <ImageOptimizerProvider {...provider} />;
+expectType<ReactElement>(<ImageOptimizerProvider {...provider} />);
 
 Image.imgOrigin = config.origin;
 Image.controlPoints = [320, 640];
@@ -38,9 +40,9 @@ Image.isShowDiagnostic = true;
 
 const format: ImageFormat = "webp";
 const options: ImageUrlOptions = { src: props.src, width: 640, format };
-const url: string = getOptimizedImageUrl(options);
-const avif: Promise<boolean> = checkAvifFeature();
-const webp: Promise<boolean> = checkWebpFeature();
+expectType<string>(getOptimizedImageUrl(options));
+expectType<Promise<boolean>>(checkAvifFeature());
+expectType<Promise<boolean>>(checkWebpFeature());
 
 // @ts-expect-error Both src and alt are required, unlike native img attributes.
 <Image src="/photo.jpg" />;
