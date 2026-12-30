@@ -30,7 +30,8 @@ Closes #
 
 <!-- Describe the tests you ran -->
 
-- [ ] I have run `npm test` and all tests pass
+- [ ] `npm run check` passes (lint, types, build, Node tests with coverage, public API types)
+- [ ] `npm run test:browser` passes in Chromium, Firefox and WebKit
 - [ ] I have tested the changes manually
 - [ ] I have added/updated tests for my changes
 

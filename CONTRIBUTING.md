@@ -26,7 +26,7 @@ Enhancement suggestions are welcome! Please provide:
 
 1. **Fork the repository** and create your branch from `main`
 2. **Make your changes** following our coding standards
-3. **Build and test your changes** by running `npm run build`
+3. **Build and test your changes** with `npm run check` and `npm run test:browser`
 4. **Commit your changes** using [Conventional Commits](https://www.conventionalcommits.org/):
    - `feat:` for new features
    - `fix:` for bug fixes
@@ -40,7 +40,7 @@ Enhancement suggestions are welcome! Please provide:
 ### Prerequisites
 
 - Node.js (latest LTS version recommended)
-- npm or pnpm
+- npm
 
 ### Setup Steps
 
@@ -49,12 +49,14 @@ Enhancement suggestions are welcome! Please provide:
 git clone https://github.com/YOUR_USERNAME/image-optimize-react.git
 cd image-optimize-react
 
-# Install dependencies
-npm install
+# Install locked dependencies and set up Husky
+npm ci
 
-# Build the library
-npm run build
+# Install the Playwright browsers once and after Playwright upgrades
+npx playwright install --only-shell chromium firefox webkit
 ```
+
+Husky runs `lint-staged` before each commit to apply ESLint fixes to staged source files.
 
 ## Coding Standards
 
@@ -64,7 +66,7 @@ This project uses ESLint and follows TypeScript best practices. Key principles:
 
 - **Line length**: Maximum 120 characters
 - **Indentation**: 4 spaces
-- **Quotes**: Use double quotes `"` or template literals `` ` ``
+- **Quotes**: Use double quotes `"` for strings and JSX attributes. Template literals are also allowed.
 - **Semicolons**: Always use semicolons
 - **Braces**: Always use braces for control structures
 
@@ -100,18 +102,25 @@ chore: upgrade dependencies
 Before submitting your PR:
 
 ```bash
-# Check formatting and types without changing sources
-npm run lint
-npm run typecheck
+# Lint, typecheck, build, run Node tests with coverage and check public types
+npm run check
 
-# Build and run node:test, React DOM, SSR and jsdom tests (no optimizer required)
-npm test
+# Run separately against the build from check (or npm run build)
+npm run test:browser
 
 # Check for security vulnerabilities
 npm audit
 ```
 
-All tests must pass before your PR can be merged.
+`npm test` builds the package and runs the `node --test` suite in `test/` without coverage.
+`npm run test:coverage` also builds first, then uses c8 to check **each** JavaScript file in `dist/`,
+including files not loaded by the tests. Minimum coverage is 90% for lines, statements and functions,
+and 75% for branches. See `coverage/lcov-report/index.html` for the detailed report.
+
+`npm run test:types` checks `tests/public-api.tsx` in strict NodeNext mode against the built package exports.
+Keep the public API fixture and Playwright specs in `tests/`, outside Node's `test/` discovery directory.
+Playwright mounts the built component in Chromium, Firefox and WebKit and intercepts image requests locally.
+No optimizer service is required. Both the PR and publish workflows run `check` followed by the browser suite.
 
 ## Review Process
 

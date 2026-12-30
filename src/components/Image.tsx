@@ -120,7 +120,16 @@ interface RequestOptions extends ImageOptimizerConfig {
 }
 
 const getRequest = (options: RequestOptions): Request => {
-    const { src, origin, format, pixels, responsive, offset, fallback = true, controlPoints = defaultControlPoints } = options;
+    const {
+        src,
+        origin,
+        format,
+        pixels,
+        responsive,
+        offset,
+        fallback = true,
+        controlPoints = defaultControlPoints
+    } = options;
     if (format === "auto" || (origin === void 0 && !(/^https?:\/\//iu).test(src)) || (!responsive && !(pixels > 0))) {
         return {};
     }
@@ -224,8 +233,12 @@ const defaults: ImageDefaults = {
     isUseSourceUrl: false
 };
 
-// eslint-disable-next-line @eslint-react/no-forward-ref, @eslint-react/no-missing-component-display-name -- React 17/18; name set below.
-export const Image = Object.assign(React.forwardRef<HTMLImageElement, IImageOptions>((props, ref): React.ReactElement => {
+// React 17/18 require forwardRef. The display name is set below.
+// eslint-disable-next-line @eslint-react/no-forward-ref, @eslint-react/no-missing-component-display-name
+export const Image = Object.assign(React.forwardRef<HTMLImageElement, IImageOptions>((
+    props,
+    ref
+): React.ReactElement => {
     // eslint-disable-next-line @eslint-react/no-use-context -- React 17 and 18 do not expose use().
     const config = React.useContext(OptimizerContext);
     const { attributes, options } = resolveOptions(props, config, Image);

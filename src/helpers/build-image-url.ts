@@ -29,7 +29,11 @@ const getOutput = (source: URL, format: ImageFormat): string | undefined => {
     return output !== void 0 && ["avif", "webp", "jpeg", "png"].includes(output) ? output : void 0;
 };
 
-const buildSource = (source: URL, target: URL, { format, quality }: { format: ImageFormat; quality?: number }): ImageSource => {
+const buildSource = (
+    source: URL,
+    target: URL,
+    { format, quality }: { format: ImageFormat; quality?: number }
+): ImageSource => {
     const original = source.href;
     const output = getOutput(source, format);
     if (output === void 0 || !(/^https?:$/u).test(source.protocol) || !(/^https?:$/u).test(target.protocol) ||

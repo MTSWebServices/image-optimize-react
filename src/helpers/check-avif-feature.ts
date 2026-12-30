@@ -1,5 +1,4 @@
-
-export const checkAvifFeature = async (): Promise<boolean> => new Promise<boolean>((resolve: (result: boolean) => void) => {
+export const checkAvifFeature = async (): Promise<boolean> => new Promise<boolean>((resolve) => {
     const img = new Image();
     img.onload = (): void => {
         const result = (img.width > 0) && (img.height > 0);

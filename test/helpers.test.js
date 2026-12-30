@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getOptimizedImageUrl } from "@mts-pjsc/image-optimize";
+import { checkAvifFeature, checkWebpFeature, getOptimizedImageUrl } from "@mts-pjsc/image-optimize";
 import { getOptimalSize, normalizeControlPoints } from "../dist/helpers/get-optimal-size.js";
 import { getFormatFeatures } from "../dist/helpers/get-format-features.js";
 
@@ -40,6 +40,26 @@ test("invalid sizes, special sources and unsupported original formats bypass the
     assert.equal(getOptimizedImageUrl({ src, width: NaN }), src);
     const result = getOptimizedImageUrl({ src, width: 100 });
     assert.equal(getOptimizedImageUrl({ src: result, origin: "https://a.test", width: 200 }), `https://a.test${result}`);
+});
+
+test("failed or zero-size image probes report unsupported formats", async () => {
+    globalThis.Image = class {
+        width = 1;
+        height = 0;
+        set src(value) {
+            if (value.startsWith("data:image/webp")) {
+                this.onerror();
+            } else {
+                this.onload();
+            }
+        }
+    };
+    try {
+        assert.equal(await checkWebpFeature(), false);
+        assert.equal(await checkAvifFeature(), false);
+    } finally {
+        delete globalThis.Image;
+    }
 });
 
 test("format detection is shared between concurrent and later callers", async () => {

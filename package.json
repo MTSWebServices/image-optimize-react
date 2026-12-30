@@ -25,7 +25,11 @@
     "lint:fix": "eslint --fix ./src/",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test",
+    "test:coverage": "npm run build && c8 node --test",
+    "test:browser": "playwright test tests/browser.spec.mjs --browser=all",
+    "test:types": "tsc --ignoreConfig --noEmit --strict --module NodeNext --target ES2020 --jsx react-jsx tests/public-api.tsx",
     "test:module": "node ./dist/index.js",
+    "check": "npm run lint && npm run typecheck && npm run test:coverage && npm run test:types",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "npm run clean && tsc --project tsconfig.json && npm run test:module",
     "release": "cliff-jumper --name '@mts-pjsc/image-optimize' --package-path '.' --no-skip-changelog --no-skip-tag",
@@ -40,9 +44,19 @@
     "optimization"
   ],
   "lint-staged": {
-    "./src/**/*.(ts|tsx|js|jsx)": [
-      "eslint --fix -c eslint.config.js --ext .tsx,.ts,.jsx,.js"
-    ]
+    "src/**/*.{ts,tsx,js,jsx}": "eslint --fix"
+  },
+  "c8": {
+    "all": true,
+    "src": ["dist"],
+    "include": ["dist/**/*.js"],
+    "reporter": ["text", "lcov"],
+    "check-coverage": true,
+    "per-file": true,
+    "lines": 90,
+    "statements": 90,
+    "functions": 90,
+    "branches": 75
   },
   "author": "MobileTeleSystems",
   "license": "Apache-2.0",
@@ -58,8 +72,11 @@
     "@commitlint/config-conventional": "^21.3.0",
     "@favware/cliff-jumper": "^6.1.0",
     "@labeg/code-style": "^7.4.2",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
+    "c8": "^12.0.0",
+    "esbuild": "^0.28.2",
     "husky": "^9.1.7",
     "jsdom": "^31.3.0",
     "lint-staged": "^17.7.1",

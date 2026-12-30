@@ -141,6 +141,39 @@ test("coalesces resize events and reacts to a DPR change without changing the co
     assert.equal(params().get("size"), "320");
 });
 
+test("without ResizeObserver a hidden image is measured on window resize using its CSS width", async () => {
+    const observer = globalThis.ResizeObserver;
+    delete globalThis.ResizeObserver;
+    try {
+        width = 0;
+        await render();
+        await flush();
+        assert.ok(img().src.startsWith("data:image/gif"));
+        width = 900;
+        img().getBoundingClientRect = () => ({ width: 200 });
+        window.dispatchEvent(new window.Event("resize"));
+        await flush();
+        assert.equal(params().get("size"), "320");
+    } finally {
+        globalThis.ResizeObserver = observer;
+    }
+});
+
+test("siblings share their parent observer until the last image unmounts", async () => {
+    root = createRoot(container);
+    const first = image({ key: "first" });
+    const second = image({ key: "second", src: "second.jpg" });
+    await act(() => root.render([first, second]));
+    await flush();
+    assert.equal(observed.size, 3);
+    await act(() => root.render([second]));
+    assert.deepEqual(observed, new Set([container, img()]));
+    width = 500;
+    resize([{ target: container }]);
+    await flush();
+    assert.equal(params().get("size"), "640");
+});
+
 test("intrinsic image dimensions do not trigger repeated DPR upscaling", async () => {
     window.devicePixelRatio = 2;
     await render();
@@ -207,6 +240,21 @@ test("lazy measurement waits for visibility and cleans up on unmount", async () 
     assert.equal(frames.size, 0);
     await act(() => intersect([{ isIntersecting: true }]));
     assert.equal(frames.size, 1);
+});
+
+test("an invalid lazy root margin does not block the image", async () => {
+    const observer = globalThis.IntersectionObserver;
+    globalThis.IntersectionObserver = class {
+        constructor() { throw new SyntaxError("Invalid root margin"); }
+    };
+    try {
+        await render({ loading: "lazy", rootMargin: "invalid" });
+        await flush();
+        await flush();
+        assert.equal(params().get("size"), "320");
+    } finally {
+        globalThis.IntersectionObserver = observer;
+    }
 });
 
 test("responsive SSR is stable under hydration with scoped configuration", async () => {

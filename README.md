@@ -227,7 +227,9 @@ Apache-2.0
 
 ## Contributing
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for development guidelines.
+Run `npm run check` to lint, typecheck, build and test the library with coverage and public API type checks.
+Then run `npm run test:browser` for Chromium, Firefox and WebKit. See [CONTRIBUTING.md](./CONTRIBUTING.md)
+for setup and coverage requirements.
 
 ## Related Projects
 

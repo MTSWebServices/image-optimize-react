@@ -1,7 +1,7 @@
 export const defaultControlPoints = [160, 320, 640, 1280, 1920];
 
 export const normalizeControlPoints = (points: readonly number[]): readonly number[] => {
-    if (points.every((point, index) => Number.isSafeInteger(point) && point > (points[index - 1] ?? 0)) && points.length) {
+    if (points.every((point, idx) => Number.isSafeInteger(point) && point > (points[idx - 1] ?? 0)) && points.length) {
         return points;
     }
     const valid = points.filter((point) => Number.isSafeInteger(point) && point > 0);
