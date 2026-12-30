@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.1] - 2026-12-30
+
+### ⚙️ Miscellaneous Tasks
+
+- Retry unpublished tags and use the current npm provenance repository
+- *(deps)* Bump lewagon/wait-on-check-action from 1.6.0 to 1.9.1 (#32)
+
 ## [2.0.0] - 2026-12-28
 
 ### 🚀 Features
