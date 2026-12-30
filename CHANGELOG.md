@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.4] - 2026-12-30
+
+### 🐛 Bug Fixes
+
+- *(deps)* Update coverage dependencies and assert public API types
+
 ## [2.0.3] - 2026-12-30
 
 ### 🐛 Bug Fixes
