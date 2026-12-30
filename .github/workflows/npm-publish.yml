@@ -23,8 +23,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
-      - name: Build and publish package
+      - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -38,14 +40,31 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build package
-        run: npm run build
+      - name: Run linter
+        run: npm run lint
+
+      - name: Build and test package
+        run: npm test
 
       - name: Create release
-        run: npm run release
-
-      - name: Push changes and tags
-        run: git push && git push --tags
+        run: |
+          version=$(node -p "require('./package.json').version")
+          versions=$(npm view @mts-pjsc/image-optimize versions --json --prefer-online)
+          if node -e 'process.exit(JSON.parse(process.argv[1]).includes(process.argv[2]) ? 0 : 1)' "$versions" "$version"; then
+            npm run release
+            git push --atomic origin HEAD:main "v$(node -p "require('./package.json').version")"
+          else
+            # A previous run may have pushed the tag before npm rejected the upload.
+            git merge-base --is-ancestor "v$version" HEAD
+            git diff --exit-code "v$version" HEAD -- src tsconfig.json
+            echo "Retrying unpublished version $version"
+          fi
 
       - name: Publish to NPM
-        run: npm publish --provenance --access public
+        run: |
+          if ! npm publish --provenance --access public 2>&1 | tee "$RUNNER_TEMP/npm-publish.log"; then
+            code=$(awk '/^npm error code [A-Z0-9_]+$/ {print $4; exit}' "$RUNNER_TEMP/npm-publish.log")
+            echo "::error::npm publish failed: ${code:-see job log}"
+            exit 1
+          fi
+        shell: bash

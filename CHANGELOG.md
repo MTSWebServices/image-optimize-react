@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.0] - 2026-12-28
+
+### 🚀 Features
+
+- [**breaking**] Optimize responsive images with React hooks
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deps)* Bump lewagon/wait-on-check-action from 1.4.1 to 1.6.0 (#13)
+- *(deps)* Bump dependabot/fetch-metadata from 2 to 3 (#16)
+- *(deps)* Bump actions/checkout from 6 to 7 (#21)
+- *(deps)* Bump actions/setup-node from 6 to 7 (#24)
+
 ## [1.3.15] - 2026-01-14
 
 ## [1.3.14] - 2026-01-14

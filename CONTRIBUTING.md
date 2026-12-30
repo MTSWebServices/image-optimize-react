@@ -100,11 +100,12 @@ chore: upgrade dependencies
 Before submitting your PR:
 
 ```bash
-# Run linter
-npm run eslint
+# Check formatting and types without changing sources
+npm run lint
+npm run typecheck
 
-# Build the library
-npm run build
+# Build and run node:test, React DOM, SSR and jsdom tests (no optimizer required)
+npm test
 
 # Check for security vulnerabilities
 npm audit
