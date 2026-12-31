@@ -1,6 +1,5 @@
 "use client";
 
-import { type FormatType, getFormatFeatures } from "../helpers/get-format-features.js";
 import { type ImageOptimizerConfig, OptimizerContext } from "./ImageOptimizerProvider.js";
 import { type Measurement, measureWidth, observeSize } from "../helpers/observe-size.js";
 import { createImageSource, skipOptimization } from "../helpers/build-image-url.js";
@@ -21,9 +20,6 @@ interface Request {
     srcSet?: string;
     fallback?: string;
 }
-
-// Without a source, browsers can report the width of the alt text instead of the CSS image box.
-const placeholder = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 const useVisibility = (image: HTMLImageElement | null, lazy: boolean, rootMargin = "300px"): boolean => {
     const [visible, setVisible] = React.useState(false);
@@ -50,25 +46,6 @@ const useVisibility = (image: HTMLImageElement | null, lazy: boolean, rootMargin
         return (): void => observer.disconnect();
     }, [image, wait, rootMargin]);
     return !wait;
-};
-
-const useFormat = (detect: boolean): FormatType | undefined => {
-    const [detected, setDetected] = React.useState<FormatType>();
-    React.useEffect(() => {
-        if (!detect || detected !== void 0) {
-            return void 0;
-        }
-        let active = true;
-        void getFormatFeatures().then((format) => {
-            if (active) {
-                setDetected(format);
-            }
-        });
-        return (): void => {
-            active = false;
-        };
-    }, [detect, detected]);
-    return detected;
 };
 
 const useImageWidth = (
@@ -119,21 +96,25 @@ interface RequestOptions extends ImageOptimizerConfig {
     offset?: number;
 }
 
+const hasBase = (src: string, origin?: string): boolean => origin !== void 0 || (/^https?:\/\//iu).test(src);
+
+// For client-only container URLs, measure DPR before issuing the first request.
+const initialWidth = ({ src, origin, width }: IImageOptions): number => (hasBase(src, origin) ? Number(width) : 0);
+
 const getRequest = (options: RequestOptions): Request => {
     const {
         src,
         origin,
-        format,
         pixels,
         responsive,
         offset,
         fallback = true,
         controlPoints = defaultControlPoints
     } = options;
-    if (format === "auto" || (origin === void 0 && !(/^https?:\/\//iu).test(src)) || (!responsive && !(pixels > 0))) {
+    if (!hasBase(src, origin) || (!responsive && !(pixels > 0))) {
         return {};
     }
-    const { original, url } = createImageSource({ ...options, format });
+    const { original, url } = createImageSource(options);
     if (!url) {
         return { src: original };
     }
@@ -196,12 +177,12 @@ const resolveOptions = (props: IImageOptions, config: ImageOptimizerConfig, defa
 };
 
 const useRequest = (image: HTMLImageElement | null, options: IImageOptions, diagnostic: boolean): Request => {
-    const { src, srcSet, mode, format, rootMargin, unoptimized, sizes, loading, origin } = options;
+    const { src, srcSet, mode, rootMargin, unoptimized, sizes, loading, origin } = options;
     const direct = unoptimized === true || Boolean(srcSet) || skipOptimization(src);
     const responsive = mode === "responsive" || (mode === void 0 && Boolean(sizes));
-    const visible = useVisibility(image, !direct && loading === "lazy", rootMargin);
-    const detected = useFormat(!direct && visible && format === "auto");
-    const width = useImageWidth(!direct && !responsive && visible ? image : null, options, diagnostic);
+    const container = direct || responsive ? null : image;
+    const visible = useVisibility(container, loading === "lazy", rootMargin);
+    const width = useImageWidth(visible ? container : null, options, diagnostic);
     if (direct) {
         return { src, srcSet };
     }
@@ -209,8 +190,7 @@ const useRequest = (image: HTMLImageElement | null, options: IImageOptions, diag
         ...options,
         origin: origin ?? image?.baseURI,
         responsive,
-        pixels: responsive ? Number(options.width) : width ?? Number(options.width),
-        format: format === "auto" && detected !== void 0 ? detected ?? "original" : format
+        pixels: responsive ? Number(options.width) : width ?? initialWidth(options)
     });
 };
 
@@ -244,6 +224,7 @@ export const Image = Object.assign(React.forwardRef<HTMLImageElement, IImageOpti
     const { attributes, options } = resolveOptions(props, config, Image);
     const [image, attach] = useImageRef(ref, props.setRef);
     const request = useRequest(image, options, Image.isShowDiagnostic);
+    const pending = request.src === void 0;
     const [failure, setFailure] = React.useState<string>();
     if (failure !== void 0 && failure !== request.fallback) {
         setFailure(void 0);
@@ -252,7 +233,9 @@ export const Image = Object.assign(React.forwardRef<HTMLImageElement, IImageOpti
     return (
         <img
             {...attributes}
-            alt={attributes.alt}
+            // Without a source Chromium measures the alt text instead of the CSS image box.
+            alt={pending ? "" : attributes.alt}
+            aria-label={attributes["aria-label"] ?? (pending ? attributes.alt : void 0)}
             onError={(event): void => {
                 if (request.fallback !== void 0 && failure === void 0) {
                     setFailure(request.fallback);
@@ -260,9 +243,9 @@ export const Image = Object.assign(React.forwardRef<HTMLImageElement, IImageOpti
                     attributes.onError?.(event);
                 }
             }}
-            onLoad={request.src === void 0 ? void 0 : attributes.onLoad}
+            onLoad={pending ? void 0 : attributes.onLoad}
             ref={attach}
-            src={failure ?? request.src ?? placeholder}
+            src={failure ?? request.src}
             srcSet={failure === void 0 ? request.srcSet : void 0}
         />
     );

@@ -17,13 +17,15 @@ This library provides a drop-in replacement for the standard `<img>` element tha
 - **Quality control** — configurable compression quality for fine-tuned optimization
 - **Adaptive sizing**: a shared `ResizeObserver` tracks layout changes, with a window resize fallback
 - **Native responsive images**: generate `srcSet` from control points or supply your own
-- **Lazy loading**: `loading="lazy"` defers client measurements and format detection until near the viewport
+- **Lazy loading**: native `loading="lazy"` and deferred container measurements near the viewport
 - **Next.js compatible** — includes "use client" directive for React Server Components support
 - **Zero configuration** — works out of the box with sensible defaults
 
 ## Prerequisites
 
 The [Image Optimizer](https://github.com/MobileTeleSystems/image-optimize) microservice must be accessible at `/optimizer/optimize` or a custom `endpoint`. Configure the server's allowed sources and sizes to match your application.
+
+Upgrade the service to support `format=auto` before upgrading the component. Forward `Accept` through your CDN and honor `Vary: Accept` when caching images. For older services, configure an explicit format such as `webp` or `original` on `ImageOptimizerProvider`.
 
 ## Installation
 
@@ -67,7 +69,7 @@ The `Image` component accepts all standard `<img>` attributes plus the following
 | `offset` | `number` | `0` | Adjust the selected size breakpoint (-1 for smaller, +1 for larger) |
 | `quality` | `number` | — | Rounded and clamped to 1-100. Non-finite values use the server default |
 | `setRef` | `(elem: HTMLImageElement \| null) => void` | — | Callback to receive the underlying img element reference |
-| `format` | `string` | `auto` | `auto` detects AVIF, then WebP, then uses `original`. Explicit choices: `avif`, `webp`, `jpeg`, `png`, `original` |
+| `format` | `string` | `auto` | `auto` lets the service select a format from the browser's `Accept` header. Explicit choices: `avif`, `webp`, `jpeg`, `png`, `original` |
 | `origin` | `string` | `document.baseURI` | Absolute base URL for resolving relative source paths |
 | `endpoint` | `string` | `/optimizer/optimize` | Absolute URL or root-relative path to the optimizer |
 | `controlPoints` | `readonly number[]` | `[160, 320, 640, 1280, 1920]` | Positive integer widths. Invalid entries and duplicates are ignored |
@@ -85,7 +87,7 @@ The `Image` component accepts all standard `<img>` attributes plus the following
 <Image
     src="/hero.jpg"
     origin="https://cdn.example.com"
-    format="webp"
+    format="auto"
     width={1280}
     height={720}
     sizes="(max-width: 768px) 100vw, 50vw"
@@ -94,7 +96,7 @@ The `Image` component accepts all standard `<img>` attributes plus the following
 />
 ```
 
-For optimized HTML before hydration, use an absolute source or explicit `origin`, an explicit `format` (including `original`), and either a positive `width` or responsive mode. `auto` waits for client-side format detection. In responsive mode the browser selects a candidate; `width` and `offset` only affect the fallback `src`, not the width descriptors. In container mode give the image a stable layout, e.g. `style={{ width: "100%", height: "auto" }}`.
+For optimized HTML before hydration, use an absolute source or explicit `origin` and either a positive `width` or responsive mode. This also works with `auto`. In responsive mode the browser selects a candidate; `width` and `offset` only affect the fallback `src`, not the width descriptors. While a URL is pending the component omits `src`. Reserve space with `width` and `height` or a CSS `aspect-ratio` to avoid layout shifts.
 
 ### Scoped Configuration
 
@@ -190,7 +192,7 @@ if (process.env.NODE_ENV !== "production") {
 
 1. In container mode, measure the rendered width and multiply by the device pixel ratio.
 2. Select the next control point and apply the integer part of `offset` within bounds.
-3. Share one browser format check across instances when using `auto`.
+3. Pass `format=auto` to the service without running client-side codec checks, or request the configured output format.
 4. Build the optimizer URL and let React update the image attributes.
 5. Coalesce layout changes in a single animation frame per image. `grow-only` ignores smaller measurements and `once` keeps the first nonzero measurement.
 
@@ -210,9 +212,9 @@ const url = getOptimizedImageUrl({
 });
 ```
 
-The synchronous helper uses the exact requested integer width and defaults to `original`. Outside the browser, pass `origin` for relative sources. If no valid request can be built, the helper returns the original URL.
+The synchronous helper uses the exact requested integer width and defaults to `original`. Pass `format: "auto"` to request server negotiation. Outside the browser, pass `origin` for relative sources. If no valid request can be built, the helper returns the original URL.
 
-The library also exports utility functions for format detection:
+The standalone browser probes remain available for other uses. `Image` does not call them:
 
 ```tsx
 import { checkWebpFeature, checkAvifFeature } from "@mts-pjsc/image-optimize";

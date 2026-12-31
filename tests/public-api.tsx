@@ -54,7 +54,6 @@ expectType<Promise<boolean>>(checkWebpFeature());
 <Image {...props} setRef={(element: HTMLImageElement) => element.decode()} />;
 // @ts-expect-error Unknown resize strategies are not supported.
 <ImageOptimizerProvider config={{ resizeStrategy: "always" }} />;
-// @ts-expect-error Automatic format detection is not available in the synchronous URL helper.
-getOptimizedImageUrl({ ...options, format: "auto" });
+expectType<string>(getOptimizedImageUrl({ ...options, format: "auto" }));
 // @ts-expect-error A URL request requires an explicit width.
 getOptimizedImageUrl({ src: props.src });

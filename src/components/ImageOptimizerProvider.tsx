@@ -8,7 +8,7 @@ export interface ImageOptimizerConfig {
     endpoint?: string;
     controlPoints?: readonly number[];
     quality?: number;
-    format?: ImageFormat | "auto";
+    format?: ImageFormat;
     unoptimized?: boolean;
     fallback?: boolean;
     resizeStrategy?: "adaptive" | "grow-only" | "once";

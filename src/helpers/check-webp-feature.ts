@@ -1,12 +1,3 @@
-const kTestImages = {
-    lossy: "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA",
-    lossless: "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==",
-    alpha: "UklGRkoAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQUxQSAwAAAARBxAR/Q9ERP8D" +
-        "AABWUDggGAAAABQBAJ0BKgEAAQAAAP4AAA3AAP7mtQAAAA==",
-    animation: "UklGRlIAAABXRUJQVlA4WAoAAAASAAAAAAAAAAAAQU5JTQYAAAD/////" +
-        "AABBTk1GJgAAAAAAAAAAAAAAAAAAAGQAAABWUDhMDQAAAC8AAAAQBxAREYiI/gcA"
-};
-
 export const checkWebpFeature = async (): Promise<boolean> => new Promise<boolean>((resolve) => {
     const img = new Image();
     img.onload = (): void => {
@@ -16,5 +7,5 @@ export const checkWebpFeature = async (): Promise<boolean> => new Promise<boolea
     img.onerror = (): void => {
         resolve(false);
     };
-    img.src = `data:image/webp;base64,${kTestImages.lossless}`;
+    img.src = "data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==";
 });

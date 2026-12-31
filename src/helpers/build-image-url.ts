@@ -1,4 +1,4 @@
-export type ImageFormat = "avif" | "webp" | "jpeg" | "png" | "original";
+export type ImageFormat = "auto" | "avif" | "webp" | "jpeg" | "png" | "original";
 
 export interface ImageUrlOptions {
     src: string;
@@ -21,6 +21,9 @@ export const skipOptimization = (src: string): boolean => !src.trim() ||
     (/^(?:data|blob):|^[^?#]*\.(?:gif|svgz?)(?:[?#]|$)/iu).test(src.trim());
 
 const getOutput = (source: URL, format: ImageFormat): string | undefined => {
+    if (format === "auto") {
+        return "auto";
+    }
     const extension = (/\.\w+$/u).exec(source.pathname)?.[0].slice(1).toLowerCase();
     const output = format === "original" ? extension : format;
     if (output === "jpg") {

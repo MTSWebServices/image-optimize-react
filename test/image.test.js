@@ -70,7 +70,7 @@ test("uses the document base, updates quality and offset, and forwards ref and l
     let loads = 0;
     const props = { quality: 70, setRef: (el) => refs.push(el), onLoad: () => loads++ };
     await render(props);
-    assert.ok(img().src.startsWith("data:image/gif"));
+    assert.equal(img().hasAttribute("src"), false);
     await event("load");
     assert.equal(loads, 0);
     await flush();
@@ -148,7 +148,7 @@ test("without ResizeObserver a hidden image is measured on window resize using i
         width = 0;
         await render();
         await flush();
-        assert.ok(img().src.startsWith("data:image/gif"));
+        assert.equal(img().hasAttribute("src"), false);
         width = 900;
         img().getBoundingClientRect = () => ({ width: 200 });
         window.dispatchEvent(new window.Event("resize"));
@@ -242,6 +242,37 @@ test("lazy measurement waits for visibility and cleans up on unmount", async () 
     assert.equal(frames.size, 1);
 });
 
+test("lazy SSR omits a pending src and hydrates before measuring the first request", async () => {
+    const tree = image({ loading: "lazy", width: 250, height: 125 });
+    container.innerHTML = renderToString(tree);
+    const element = img();
+    assert.equal(element.hasAttribute("src"), false);
+    assert.equal(element.getAttribute("aria-label"), "Example");
+    assert.equal(element.height, 125);
+    const errors = [];
+    await act(() => { root = hydrateRoot(container, tree, { onRecoverableError: e => errors.push(e) }); });
+    assert.deepEqual(errors, []);
+    assert.equal(img(), element);
+    assert.equal(element.hasAttribute("src"), false);
+    window.devicePixelRatio = 2;
+    await act(() => intersect([{ isIntersecting: true }]));
+    await flush();
+    assert.equal(params().get("size"), "640");
+    assert.equal(element.alt, "Example");
+    assert.equal(element.hasAttribute("aria-label"), false);
+});
+
+test("lazy SSR defaults to server negotiation when the URL is known", () => {
+    container.innerHTML = renderToString(h(Image, {
+        src: "photo.jpg", alt: "Example", loading: "lazy", width: 250, origin: "https://cdn.test"
+    }));
+    assert.equal(params().get("format"), "auto");
+    assert.equal(params().get("size"), "320");
+    assert.equal(params().get("src"), "https://cdn.test/photo.jpg");
+    assert.equal(img().alt, "Example");
+    container.replaceChildren();
+});
+
 test("an invalid lazy root margin does not block the image", async () => {
     const observer = globalThis.IntersectionObserver;
     globalThis.IntersectionObserver = class {
@@ -259,10 +290,11 @@ test("an invalid lazy root margin does not block the image", async () => {
 
 test("responsive SSR is stable under hydration with scoped configuration", async () => {
     const config = { origin: "https://cdn.test", endpoint: "/resize", quality: 77, controlPoints: [200, 400] };
-    const tree = h(ImageOptimizerProvider, { config }, image({ sizes: "50vw", width: 200 }));
+    const tree = h(ImageOptimizerProvider, { config }, image({ sizes: "50vw", width: 200, format: "auto", loading: "lazy" }));
     container.innerHTML = renderToString(tree);
     const initial = img().srcset;
     assert.ok(initial.includes("200w") && initial.includes("400w"));
+    assert.equal(initial.match(/format=auto/g).length, 2);
     assert.equal(new URL(img().src).pathname, "/resize");
     assert.equal(params().get("src"), "https://cdn.test/photo.jpg");
     assert.equal(params().get("quality"), "77");
@@ -270,23 +302,22 @@ test("responsive SSR is stable under hydration with scoped configuration", async
     await act(() => { root = hydrateRoot(container, tree, { onRecoverableError: (error) => errors.push(error) }); });
     assert.deepEqual(errors, []);
     assert.equal(img().srcset, initial);
+    assert.equal(intersect, undefined);
     assert.equal(observed.size, 0);
 });
 
-test("StrictMode: stale asynchronous detection cannot replace the new source", async () => {
-    let complete;
+test("StrictMode: auto never probes browser codecs and follows source and format changes", async () => {
+    let probes = 0;
     globalThis.Image = class {
-        width = 1;
-        height = 1;
-        set src(value) { complete = () => this.onload(); }
+        constructor() { probes++; }
     };
     try {
         root = createRoot(container);
         await act(() => root.render(h(StrictMode, null, image({ format: "auto" }))));
         await flush();
-        assert.ok(img().src.startsWith("data:image/gif"));
+        assert.equal(params().get("format"), "auto");
+        assert.equal(probes, 0);
         await act(() => root.render(h(StrictMode, null, image({ src: "next.jpg", format: "jpeg" }))));
-        await act(async () => { complete(); });
         await flush();
         assert.equal(params().get("format"), "jpeg");
         assert.ok(params().get("src").endsWith("/next.jpg"));

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { checkAvifFeature, checkWebpFeature, getOptimizedImageUrl } from "@mts-pjsc/image-optimize";
 import { getOptimalSize, normalizeControlPoints } from "../dist/helpers/get-optimal-size.js";
-import { getFormatFeatures } from "../dist/helpers/get-format-features.js";
 
 test("breakpoints are sorted, deduplicated and bounded", () => {
     const points = normalizeControlPoints([640, 320, 320, 160, -1, NaN, 1.5]);
@@ -42,43 +41,35 @@ test("invalid sizes, special sources and unsupported original formats bypass the
     assert.equal(getOptimizedImageUrl({ src: result, origin: "https://a.test", width: 200 }), `https://a.test${result}`);
 });
 
-test("failed or zero-size image probes report unsupported formats", async () => {
+test("standalone codec probes require a successful decode and nonzero dimensions", async () => {
+    let failed = false;
+    let height = 1;
     globalThis.Image = class {
         width = 1;
-        height = 0;
+        height = height;
         set src(value) {
-            if (value.startsWith("data:image/webp")) {
-                this.onerror();
-            } else {
-                this.onload();
-            }
+            if (failed) this.onerror();
+            else this.onload();
         }
     };
     try {
-        assert.equal(await checkWebpFeature(), false);
-        assert.equal(await checkAvifFeature(), false);
+        for (const probe of [checkAvifFeature, checkWebpFeature]) {
+            failed = false;
+            height = 1;
+            assert.equal(await probe(), true);
+            height = 0;
+            assert.equal(await probe(), false);
+            failed = true;
+            assert.equal(await probe(), false);
+        }
     } finally {
         delete globalThis.Image;
     }
 });
 
-test("format detection is shared between concurrent and later callers", async () => {
-    assert.equal(await getFormatFeatures(), null);
-    let probes = 0;
-    globalThis.Image = class {
-        width = 2;
-        height = 2;
-        set src(value) {
-            probes++;
-            if (value.startsWith("data:image/avif")) this.onerror();
-            else this.onload();
-        }
-    };
-    try {
-        assert.deepEqual(await Promise.all([getFormatFeatures(), getFormatFeatures()]), ["webp", "webp"]);
-        assert.equal(await getFormatFeatures(), "webp");
-        assert.equal(probes, 2);
-    } finally {
-        delete globalThis.Image;
-    }
+test("the URL helper supports server negotiation without changing its original default", () => {
+    const options = { src: "https://cdn.test/photo.jpg", width: 640 };
+    const params = opts => new URL(getOptimizedImageUrl(opts), "https://site.test").searchParams;
+    assert.equal(params(options).get("format"), "jpeg");
+    assert.equal(params({ ...options, format: "auto", src: "https://cdn.test/asset" }).get("format"), "auto");
 });
