@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.1.0] - 2026-12-31
+
+### 🚀 Features
+
+- Delegate image format selection to the optimizer and fix native lazy loading
+
 ## [2.0.4] - 2026-12-30
 
 ### 🐛 Bug Fixes
